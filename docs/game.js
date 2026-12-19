@@ -277,6 +277,32 @@ $('dash').innerHTML=p.lock>0?'冰封<br>'+p.lock.toFixed(1):p.cd>0?p.cd.toFixed(
 $('skill').innerHTML=p.sc>0?'<small>'+skills[idx]+'</small><br>'+p.sc.toFixed(1):'<small>'+skills[idx]+'</small><br>E'
 $('feed').textContent=feed
 }
+function regalia(c,id,t,r){
+ c.save();c.scale(r,r)
+ c.lineWidth=.09
+ c.strokeStyle=id===1?'#e43147':'#ffb122'
+ c.beginPath();c.arc(0,0,1.05,0,T);c.stroke()
+ c.strokeStyle='#fff4a1'
+ for(let j=0;j<3;j++){
+  const a=t*2+j*T/3
+  c.beginPath();c.arc(0,0,1.05,a,a+.75);c.stroke()
+ }
+ if(id===1){
+  c.lineWidth=.05;c.strokeStyle='#ffd351';c.fillStyle='#a30e36'
+  for(const side of [-1,1]){
+   c.save();c.scale(side,1)
+   c.translate(.94,0);c.rotate(.12*sin(t*5))
+   c.beginPath();c.moveTo(0,-.28);c.lineTo(.73,-.65);c.lineTo(.49,-.12)
+   c.lineTo(.66,-.16);c.lineTo(.32,.3);c.lineTo(.48,.3);c.lineTo(.04,.62)
+   c.closePath();c.fill();c.stroke();c.restore()
+  }
+  c.fillStyle='#ffcc32';c.strokeStyle='#6b2914'
+  c.beginPath();c.moveTo(-.41,-.8);c.lineTo(-.57,-1.35);c.lineTo(-.22,-1.12)
+  c.lineTo(0,-1.52);c.lineTo(.22,-1.12);c.lineTo(.57,-1.35);c.lineTo(.41,-.8)
+  c.closePath();c.fill();c.stroke();oval(c,0,-1.04,.09,.14,'#ee173f')
+ }
+ c.restore()
+}
 function draw(dt,time){
 ctx.drawImage(stage,0,0,W,H);ctx.fillStyle='#0b082d80';ctx.fillRect(0,0,W,H)
 let k=min(W*.456,H*(mobile?.35:.37))/max(R,7),x=W/2,y=H*(mobile?.47:.49),c=ctx
@@ -332,13 +358,15 @@ if(q.l){
 }
 oval(c,0,0,radius+.105,radius+.105,me?'#65fffa':'#100828')
 oval(c,0,0,radius,radius,'#'+col[q.i])
-c.beginPath();c.arc(0,0,radius,0,T);c.clip()
+c.save();c.beginPath();c.arc(0,0,radius,0,T);c.clip()
 if(im.naturalWidth)c.drawImage(im,-radius*1.16,-radius*1.18,radius*2.32,radius*2.32)
+c.restore()
+if(me&&(club.role()===1||club.role()===3))regalia(c,club.role(),time,radius)
 c.restore()
 }
 c.restore()
 for(let q of order){
-let me=q===p,xx=x+q.x*k,yy=y+q.y*k*.86-(me?2.03:1.82)*max(k,min(1.22*k,17))*q.size
+let me=q===p,xx=x+q.x*k,yy=y+q.y*k*.86-(me?(club.role()===1?2.68:2.03):1.82)*max(k,min(1.22*k,17))*q.size
 if(!me&&order.some(u=>u!==q&&Math.abs(xx-x-u.x*k)<k*1.88&&Math.abs(yy-y-u.y*k*.86+.47*k)<k*1.45*u.size))continue
 c.textAlign='center';c.font='900 '+max(10,min(16,k*.48))+'px Arial';c.lineWidth=4;c.strokeStyle='#10092d';c.fillStyle=me?'#63ffff':q.l?tint[q.l]:'#fff'
 let txt=me?'▼ 你 · '+names[p.i]+' '+mult[p.l]+'×':names[q.i]+(q.l?' '+mult[q.l]+'×':'');c.strokeText(txt,xx,yy);c.fillText(txt,xx,yy)}

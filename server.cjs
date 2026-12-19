@@ -23,9 +23,20 @@ function app(env=process.env,exchange=fetch){
   if(!a)return null
   a.owned=JSON.parse(a.owned)
   a.position=a.games?sql('SELECT count(*)+1 AS n FROM users WHERE games>0 AND (stars>? OR (stars=? AND wins>?) OR (stars=? AND wins=? AND uid<?))').get(a.stars,a.stars,a.wins,a.stars,a.wins,uid).n:null
+  a.honor=rules.honors[rules.role(a.stars,a.position)]
   return a
  }
  const save=(uid,u)=>sql('UPDATE users SET coins=?,stars=?,wins=?,games=?,owned=? WHERE uid=?').run(u.coins,u.stars,u.wins,u.games,JSON.stringify(u.owned),uid)
+ const streams=new Set()
+ const founder=()=>sql('SELECT uid,name FROM users WHERE games>0 AND stars>=? ORDER BY stars DESC,wins DESC,uid LIMIT 1').get(rules.top)
+ function changed(before){
+  const after=founder()
+  const announcement=after&&after.uid!==before?.uid?after.name:null
+  const event='data: '+JSON.stringify({announcement})+'\n\n'
+  for(const stream of streams)stream.write(event)
+ }
+ const heartbeat=setInterval(()=>{for(const stream of streams)stream.write(': live\n\n')},20000)
+ heartbeat.unref()
  const states=new Map(),limits=new Map()
  function limit(key,count){
   const now=Date.now(),r=limits.get(key)
@@ -85,8 +96,15 @@ function app(env=process.env,exchange=fetch){
     }
    }
    const uid=sql('SELECT uid FROM sessions WHERE hash=? AND expires>?').get(session,Date.now())?.uid||''
+   if(req.method==='GET'&&route==='/api/events'){
+    res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','X-Accel-Buffering':'no'})
+    res.write(': connected\n\n')
+    streams.add(res)
+    res.on('close',()=>streams.delete(res))
+    return
+   }
    if(req.method==='GET'&&route==='/api/me')return json({profile:user(uid),x:enabled})
-   if(req.method==='GET'&&route==='/api/board')return json({rows:sql('SELECT name,stars,wins FROM users WHERE games>0 ORDER BY stars DESC,wins DESC,uid LIMIT 50').all(),position:user(uid)?.position})
+   if(req.method==='GET'&&route==='/api/board')return json({rows:sql('SELECT name,stars,wins FROM users WHERE games>0 ORDER BY stars DESC,wins DESC,uid LIMIT 100').all().map((a,i)=>({...a,honor:rules.honors[rules.role(a.stars,i+1)]})),position:user(uid)?.position})
    if(req.method!=='POST'||req.headers.origin!==origin||!req.headers['content-type']?.startsWith('application/json'))fail('请求来源不匹配',403)
    let bytes=0,chunks=[]
    for await(const c of req){if((bytes+=c.length)>360000)fail('请求过大',413);chunks.push(c)}
@@ -120,7 +138,9 @@ function app(env=process.env,exchange=fetch){
     const prev=sql('SELECT * FROM matches WHERE uid=?').get(uid)
     if(prev&&!prev.result){
      if(Date.now()-prev.started<2500)fail('已有对局，请稍后重试')
+     const before=founder()
      save(uid,rules.settle(u,14))
+     changed(before)
     }
     const match=token(),seed=randomInt(1,2147483647)
     sql('INSERT OR REPLACE INTO matches VALUES(?,?,?,?,?,NULL)').run(uid,match,data.hero,seed,Date.now())
@@ -137,18 +157,20 @@ function app(env=process.env,exchange=fetch){
     if(Date.now()-m.started+350<result.ticks*10)fail('对局尚未结束')
     const next=rules.settle(u,result.place)
     const reward={place:result.place,gold:next.coins-u.coins,change:next.stars-u.stars}
+    const before=founder()
     db.exec('BEGIN IMMEDIATE')
     try{
      save(uid,next)
      sql('UPDATE matches SET result=? WHERE uid=?').run(JSON.stringify(reward),uid)
      db.exec('COMMIT')
     }catch(e){db.exec('ROLLBACK');throw e}
+    changed(before)
     return json({...reward,profile:user(uid)})
    }
    fail('接口不存在',404)
   }catch(e){res.statusCode=e.status||500;json({error:e.status?e.message:'服务暂时不可用'})}
  })
- server.on('close',()=>{clearInterval(cleanup);db.close()})
+ server.on('close',()=>{clearInterval(cleanup);clearInterval(heartbeat);db.close()})
  return server
 }
 module.exports=app

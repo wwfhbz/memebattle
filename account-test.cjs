@@ -26,7 +26,7 @@ app.listen(0,'127.0.0.1',async()=>{
   let u=rules.starter()
   assert.deepEqual(u.owned,[12,0,2])
   for(let i=0;i<3;i++)u=rules.settle(u,1)
-  assert.equal(u.coins,300);assert.equal(u.stars,9);assert.match(rules.title(9),/现货散户/)
+  assert.equal(u.coins,300);assert.equal(u.stars,9);assert.match(rules.title(9),/现货纸手/)
   assert.equal(rules.settle(rules.starter(),14).stars,0)
   const cred={name:'玩家A',password:'test-account-only'}
   await req('start',{hero:0},401)
@@ -57,6 +57,32 @@ app.listen(0,'127.0.0.1',async()=>{
   let ok=await fetch(url,opt);cookie=ok.headers.get('set-cookie').split(';')[0]
   assert.equal((await req('me')).profile.name,'@demo')
   await fetch(url,opt);assert.equal(mockCalls,2)
+  assert.equal(rules.top,54)
+  assert.equal(rules.role(53,1),0)
+  assert.deepEqual([1,2,10,11,100,101,null].map(i=>rules.role(54,i)),[1,2,2,3,3,0,0])
+  db.exec("UPDATE users SET stars=54,games=1,wins=0 WHERE name='玩家A'; UPDATE users SET stars=55,games=1,wins=1 WHERE name='@demo'")
+  const insert=db.prepare('INSERT INTO users(uid,name,stars,games) VALUES(?,?,54,1)')
+  for(let j=0;j<99;j++)insert.run('z'+j,'测试'+j)
+  const board=await req('board')
+  assert.equal(board.rows.length,100)
+  assert.deepEqual([1,2,10,11,100].map(i=>board.rows[i-1].honor),['交易所创始人','交易所联合创始人','交易所联合创始人','加密资本大佬','加密资本大佬'])
+  const reader=(await fetch(base+'/api/events',{signal:AbortSignal.timeout(5000)})).body.getReader()
+  try{
+   await reader.read()
+   await req('start',{hero:12})
+   const abandon=async()=>{
+    db.exec('UPDATE matches SET started=started-4000')
+    const {profile}=await req('start',{hero:12})
+    const event=Buffer.from((await reader.read()).value).toString()
+    return [profile.honor,JSON.parse(event.slice(6)).announcement]
+   }
+   assert.deepEqual(await abandon(),['交易所创始人',null])
+   assert.deepEqual(await abandon(),['','玩家A'])
+   assert.equal((await req('me')).profile.position,101)
+   assert.equal((await req('board')).rows[0].honor,'交易所创始人')
+   db.exec('UPDATE users SET stars=53')
+   assert.ok((await req('board')).rows.every(a=>!a.honor))
+  }finally{await reader.cancel()}
   console.log('Accounts, owner checks, replay, duplicate settlement, rankings and mock X passed')
  }finally{db.close();app.close(()=>fs.rmSync(dir,{recursive:true,force:true}))}
 })

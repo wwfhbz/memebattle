@@ -8,6 +8,47 @@ const club=(()=>{
  const status=msg=>$('status').textContent=msg
  const escape=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
  const delta=n=>(n>0?'+':'')+n
+ const role=()=>account?League.role(account.stars,account.position):0
+ const rank=(n,short=false)=>'<b class="rank t'+League.tier(n)+'">'+(short?League.tiers[League.tier(n)].split('／')[0]:League.title(n))+'</b>'
+ const tag=a=>a?.honor?'<small class="honor">'+escape(a.honor)+'</small>':''
+ function avatar(a){
+  const id=League.role(a.stars,a.position)
+  return '<span class="portrait r'+id+'"><b>'+escape(Array.from(a.name.replace(/^@/,''))[0])+'</b></span>'
+ }
+ let timer
+ function flash(id,msg,duration){
+  const el=$(id)
+  if(id==='news')(panel.open?panel:document.body).append(el)
+  clearTimeout(el.timeout)
+  el.textContent=msg;el.hidden=false
+  el.timeout=setTimeout(()=>el.hidden=true,duration)
+ }
+ panel.addEventListener('close',()=>document.body.append($('news')))
+ function live(){
+  if(!window.EventSource)return
+  const stream=new EventSource('/api/events')
+  const refresh=async()=>{
+   timer=null
+   if(busy){timer=setTimeout(refresh,500);return}
+   const old=account
+   try{
+    if(old){
+     const {profile}=await api('me')
+     if(account===old&&profile?.name===old.name&&!busy){
+      account=profile;paint()
+      if(panel.open&&$('logout'))identity()
+     }
+    }
+    if(panel.open&&$('scoresList'))await populate($('scoresList'))
+   }catch{}
+  }
+  stream.onopen=()=>{if(!timer)timer=setTimeout(refresh,300)}
+  stream.onmessage=e=>{
+   const {announcement}=JSON.parse(e.data)
+   if(announcement)flash('news','♛ 全服登顶 · '+announcement+' 成为交易所创始人！',5000)
+   if(!timer)timer=setTimeout(refresh,350)
+  }
+ }
  function paint(i=idx){
   const u=current(),owned=u.owned.includes(i),price=League.prices[i]
   heads.forEach((h,j)=>{
@@ -16,14 +57,14 @@ const club=(()=>{
    b.dataset.cost='◉ '+League.prices[j]
    b.setAttribute('aria-label',names[j]+(locked?' 未解锁 '+League.prices[j]+' 金币':' 已拥有'))
   })
-  $('identity').textContent=account?account.name:'游客 · 登录'
+  $('identity').innerHTML=account?(role()?avatar(account):'')+escape(account.name):'游客 · 登录'
   $('gold').textContent='◉ '+u.coins
-  $('ladder').textContent=account?League.title(u.stars).split(' ')[0]+' · 榜':'段位榜'
+  $('ladder').innerHTML=account?rank(u.stars,true)+' · 榜':'段位榜'
   $('count').textContent='已解锁 '+u.owned.length+' / 14'
-  $('record').textContent=account?League.title(u.stars)+' · '+u.wins+' 胜':'本机夺冠 '+u.wins+' 次'
+  $('record').innerHTML=account?rank(u.stars,true)+' · '+(u.honor?tag(u):u.wins+' 胜'):'本机夺冠 '+u.wins+' 次'
   $('play').disabled=busy||!ready
   $('play').textContent=!ready?'加载中…':busy?'请稍候…':!owned?'解锁 · '+price+' 金币':account?'开始排位 ▶':'开始试玩 ▶'
-  $('matchinfo').textContent=!owned?'还差 '+Math.max(0,price-u.coins)+' 金币 · 夺冠 +100':account?League.title(u.stars)+' · 人机排位 · 冠军 +100':'游客人机赛 · 冠军 +100 · 登录冲榜'
+  $('matchinfo').innerHTML=!owned?'还差 '+Math.max(0,price-u.coins)+' 金币 · 夺冠 +100':account?rank(u.stars)+' · 人机排位 · 夺冠 +100':'游客人机赛 · 冠军 +100 · 登录冲榜'
  }
  async function api(route,body){
   const r=await fetch('/api/'+route,{cache:'no-store',signal:AbortSignal.timeout(15000),...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})})
@@ -49,7 +90,7 @@ const club=(()=>{
  }
  function identity(){
   if(account){
-   open('我的账号','<strong>'+escape(account.name)+'</strong><p>'+League.title(account.stars)+' · '+account.games+' 场 · '+account.wins+' 冠<br>全服排名 '+(account.position?'#'+account.position:'尚未上榜')+' · '+account.coins+' 金币</p><div class="bar"><button id="logout">退出登录</button></div>')
+   open('我的账号',avatar(account)+' <strong>'+escape(account.name)+'</strong> '+tag(account)+'<p>'+rank(account.stars)+' · '+account.games+' 场 · '+account.wins+' 冠<br>全服排名 '+(account.position?'#'+account.position:'尚未上榜')+' · '+account.coins+' 金币</p><div class="bar"><button id="logout">退出登录</button></div>')
    $('logout').onclick=()=>task(async()=>{await api('logout',{});account=null;panel.close();select(12)})
    return
   }
@@ -68,17 +109,23 @@ const club=(()=>{
  }
  function rules(){
   let u=current()
-  open('链上段位','<strong>'+(account?League.title(u.stars)+' · '+u.stars+' 星':'登录后参加排位')+'</strong><p>每局 1 名玩家对战 13 个机器人，全服榜只统计玩家账号。冠军 +3 星，第 2–3 名 +2 星，第 4–6 名 +1 星，第 7–10 名保星，其余 −1 星。退出未结算的排位，下次开局按末名计。</p><div class="tiers">'+League.tiers.map((s,i)=>'<span class="'+(account&&Math.min(7,Math.floor(u.stars/9))===i?'now':'')+'">'+s+' · '+9*i+' 星</span>').join('')+'</div><p>每 3 星升一小段，从 Ⅲ 到 Ⅰ。每 9 星升一大段，登月后继续累星。</p><div class="bar"><button id="scores">全服排行</button><button class="hot" id="enter">'+(account?'返回大厅':'登录')+'</button></div>')
+  const steps=League.tiers.map((s,i)=>'<span class="'+(account&&League.tier(u.stars)===i?'now':'')+'"><b class="rank t'+i+'">'+('ⅠⅡⅢⅣⅤⅥⅦ'[i])+' '+s+'</b> · '+9*i+' 星</span>').join('')
+  open('币圈段位',(account?rank(u.stars)+' '+tag(u):'登录后参加排位')+
+   '<div class="tiers">'+steps+'</div><p>每 3 星升一小段，Ⅲ → Ⅱ → Ⅰ。每 9 星升一大段。链上皇与合约战神同级，达到 54 星后继续累星。</p>'+
+   '<b class="money">全服限定 · 仅限最高段，随名次转移</b><p>♛ 第 1 名 · 交易所创始人<br>唯一皇冠、赤金双翼皮肤、全服登顶公告<br>第 2–10 名 · 交易所联合创始人 · 专属入场动画<br>第 11–100 名 · 加密资本大佬 · 动态金色头像框</p>'+
+   '<small>每局 1 人对战 13 个机器人。冠军 +3 星，第 2–3 名 +2 星，第 4–6 名 +1 星，第 7–10 名保星，其余 −1 星。退出未结算的排位，下次开局按末名计。</small><div class="bar"><button id="scores">全服排行</button><button class="hot" id="enter">'+(account?'返回大厅':'登录')+'</button></div>')
   $('scores').onclick=board;$('enter').onclick=()=>account?panel.close():identity()
  }
  async function board(){
-  open('全服排行','<div class="bar"><button id="rules">段位规则</button><button id="entry">'+(account?'我的账号':'登录冲榜')+'</button></div><small>按星数、冠军次数排序 · 前 50 名</small><div id="scoresList">正在读取…</div>')
+  open('全服排行','<div class="bar"><button id="rules">段位规则</button><button id="entry">'+(account?'我的账号':'登录冲榜')+'</button></div><small>按星数、冠军次数排序 · 前 100 名 · 54 星起授予限定身份</small><div id="scoresList">正在读取…</div>')
   $('rules').onclick=rules;$('entry').onclick=identity
-  const list=$('scoresList')
+  await populate($('scoresList'))
+ }
+ async function populate(list){
   if(!online){list.textContent='本机试玩未连接全服榜';return}
   try{
    let r=await api('board')
-   list.innerHTML='<p>'+(account?'我的排名 '+(r.position?'#'+r.position:'待完成首局'):'登录后可上榜')+'</p>'+ (r.rows.map((a,j)=>'<div class="line"><b>'+(j+1)+'</b><span>'+escape(a.name)+'<br><em>'+League.title(a.stars)+'</em></span><b>'+a.stars+' 星 · '+a.wins+' 冠</b></div>').join('')||'还没有战绩，来争首位！')
+   list.innerHTML='<p>'+(account?'我的排名 '+(r.position?'#'+r.position:'待完成首局'):'登录后可上榜')+'</p>'+ (r.rows.map((a,j)=>'<div class="line"><b>'+(j+1)+'</b>'+avatar({...a,position:j+1})+'<span>'+escape(a.name)+' '+tag(a)+'<br>'+rank(a.stars)+'</span><b>'+a.stars+' 星 · '+a.wins+' 冠</b></div>').join('')||'还没有战绩，来争首位！')
   }catch{list.textContent='暂时无法获取排名'}
  }
  function wallet(){
@@ -102,6 +149,7 @@ const club=(()=>{
    ticket=account?await api('start',{hero:i}):null
    if(ticket)account=ticket.profile
    select(i);start(ticket?.seed||0)
+   if(role()===2)flash('arrival','交易所联合创始人 · '+account.name+' 入场',1850)
   })
  }
  async function results(place,log,ticks){
@@ -117,7 +165,7 @@ const club=(()=>{
   }else saveGuest({...League.settle(old,place),stars:0})
   let u=current()
   paint()
-  show(place===1?'成功登月！':'第 '+place+' 名',names[idx]+' · '+Math.floor(clock)+' 秒 · 清算 '+p.kills+' 人 · 最高 '+mult[peak]+'×<br>'+(p.dead?escape(p.reason||'')+'<br>':'')+'<strong class="money">英雄金币 +'+(place===1?100:0)+'　余额 '+u.coins+'</strong><br>'+(account?League.title(u.stars)+'　'+delta(u.stars-previous)+' 星<br>全服第 '+u.position+' 名':'本机试玩 · 登录后参加排位'),'再来一局',play)
+  show(place===1?'成功登月！':'第 '+place+' 名',names[idx]+' · '+Math.floor(clock)+' 秒 · 清算 '+p.kills+' 人 · 最高 '+mult[peak]+'×<br>'+(p.dead?escape(p.reason||'')+'<br>':'')+'<strong class="money">英雄金币 +'+(place===1?100:0)+'　余额 '+u.coins+'</strong><br>'+(account?rank(u.stars)+'　'+delta(u.stars-previous)+' 星<br>全服第 '+u.position+' 名 '+tag(u):'本机试玩 · 登录后参加排位'),'再来一局',play)
  }
  $('identity').onclick=identity;$('gold').onclick=wallet;$('ladder').onclick=board
  $('sound').addEventListener('click',()=>$('sound').classList.toggle('off',muted))
@@ -126,9 +174,9 @@ const club=(()=>{
   if(location.protocol!=='file:'){
    try{let r=await api('me');online=true;account=r.profile;xEnabled=r.x}catch{}
   }
-  ready=true;paint()
+  ready=true;paint();if(online)live()
   if(location.search.includes('login=failed')){identity();status('X 登录未完成，请重试');history.replaceState(null,'',location.pathname)}
  }
- return {paint,play,results,init}
+ return {role,paint,play,results,init}
 })()
 club.init()

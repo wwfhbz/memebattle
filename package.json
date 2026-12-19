@@ -1,11 +1,12 @@
 {
   "name": "meme-mayhem",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "scripts": {
-    "test": "node test.cjs",
+    "test": "node account-test.cjs && node test.cjs",
     "balance": "node balance.cjs",
-    "models": "node models.mjs"
+    "models": "node models.mjs",
+    "start": "node server.cjs"
   },
   "dependencies": {
     "pngjs": "^7.0.0",

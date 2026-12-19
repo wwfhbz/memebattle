@@ -37,15 +37,16 @@ nav{top:2%;gap:5px}nav button{font-size:12px;padding:7px 10px}#brand{top:3%}#cop
 @media(max-aspect-ratio:1/1){#hero{top:17%;height:25%}#name{top:44%;left:50%;width:min(94%,540px);padding:.55em .45em;font-size:clamp(11px,min(3.45vw,1.72vh),16px);line-height:1.4}.abilityTitle{margin-bottom:.22em}footer{top:62%;width:min(96%,53vh)}#play{bottom:8%}}
 @media(max-aspect-ratio:1/1) and (max-height:700px){#name{top:43.5%;padding:.4em;line-height:1.32}#play{font-size:18px;padding:7px}#copy p{bottom:0}.trigger{font-size:10px}}
 @media(max-height:400px) and (orientation:landscape){#name{top:50%}#hero{height:40%}#recharge{padding:0 .3em}}
-</style>
+</style><link rel="stylesheet" href="club.css">
 <canvas id="screen"></canvas>
-<main id="home"><div id="brand"><i>ϟ</i> MEME MAYHEM</div><nav><button id="sound">♫ 音效开</button><button id="help">?　玩法</button></nav>
-<div id="copy"><h1>土狗<span>大乱斗<b>!</b></span><small>MEME MAYHEM</small></h1><button id="play">开始乱斗　▶</button><p>交易所天台　·　14 人单机生存赛</p></div>
+<main id="home"><div id="profilebar"><button id="identity">游客 · 登录</button><button id="gold">◉ 0</button><button id="ladder">段位榜</button></div><nav><button id="sound">♫ 音效开</button><button id="help">?　玩法</button></nav>
+<div id="copy"><h1>土狗<span>大乱斗<b>!</b></span><small>MEME MAYHEM</small></h1><button id="play">开始乱斗　▶</button><p id="matchinfo">单人生存 · 13 名机器人</p></div>
 <img id="hero"><div id="name" aria-live="polite" aria-atomic="true">
 <div class="abilityTitle"><strong id="fighter"></strong><b id="ability"></b><span id="recharge"></span></div>
 <div id="effect"></div><div class="how"><b>打法</b> <span id="tactic"></span></div>
 <div class="trigger">对局中点击技能键或按 E 释放</div></div>
-<footer><header><span>选择斗士　/　14</span><span id="record"></span></header><div id="roster"></div></footer></main>
+<footer><header><span><span id="count">英雄 3 / 14</span></span><span id="record"></span></header><div id="roster"></div></footer></main>
 <section hidden id="game"><div id="meter"></div><div id="stats"></div><button id="pause">Ⅱ</button><div id="tip"></div><div id="feed"></div><div id="stick"><div id="nub"></div></div><div id="controls"><button id="lev"></button><button id="skill"></button><button id="dash"></button></div></section>
 <section hidden id="modal"><article><h2 id="title"></h2><div id="msg"></div><button id="ok"></button><button id="back">返回大厅</button></article></section>
-<script src="game.js"></script></html>
+<dialog id="panel"><button id="dismiss" aria-label="关闭">×</button><div id="page"></div><div id="status" role="status"></div></dialog>
+<script src="league.js"></script><script src="game.js"></script><script src="club.js"></script></html>

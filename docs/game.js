@@ -1,5 +1,6 @@
 'use strict'
-const $=id=>document.getElementById(id),ctx=$('screen').getContext('2d'),bg=document.createElement('canvas'),g=bg.getContext('2d'),{PI,sin,cos,hypot,random,min,max}=Math,T=PI*2
+const simulation=typeof document==='undefined'
+const $=simulation?()=>({style:{}}):id=>document.getElementById(id),ctx=simulation?null:$('screen').getContext('2d'),bg=simulation?null:document.createElement('canvas'),g=simulation?null:bg.getContext('2d'),{PI,sin,cos,hypot,random,min,max}=Math,T=PI*2
 const names='DOGE PEPE WIF BONK POPCAT PENGU SHIB MOODENG PNUT NEIRO FLOKI TURBO 哈基米 牛来'.split(' '),skills='火箭冲刺 震地蛙跳 毛帽护盾 全垒打 大嘴吸附 寒冰领域 忍者疾行 霸体反击 坚果爆弹 皇冠守护 狂战怒吼 涡轮增压 哈气声波 牛市冲锋'.split(' '),cooldown=[7,9,9,9,9,7,7,9,7,8,7,7,9,7],desc=['向前冲撞，威力翻倍，起步时获得 0.8 秒护盾','跃起 0.44 秒，落地震退身边对手','开启 2 秒护盾，同时减轻被击飞的惯性','近距离挥棒，大力击退对手','吸近对手，0.45 秒后向外弹飞','冰爆推开对手，减速 2.4 秒，封锁冲撞 1 秒','解除减速，重置冲撞。疾行 4 秒，冲撞带短盾，前 1.3 秒威力翻倍。','震退对手并开启 1.1 秒护盾','炸飞最近的对手，波及其周围','获得 1.5 秒护盾，加速 2 秒并重置冲撞','重置冲撞，短暂霸体，4 秒内冲撞威力翻倍','喷气震退对手并重置冲撞，3 秒内冲撞冷却减半','震退周围对手，使其减速 2 秒','带盾冲锋，接近边缘时自动刹车'],col=['ffac23','77d838','ff68ad','eb5023','58c5ff','479cff','ffb439','b689ee','d66b28','fac73e','ec3647','28e0bf','28d9ab','ff3544']
 const tactics=[
 '对准边缘的对手冲刺，静止时自动瞄准。',
@@ -19,8 +20,8 @@ const tactics=[
 ]
 let idx=0,mode='home',W,H,dpr,mobile,muted=false,ac,best=0
 try{best=+localStorage.mmwin||0}catch{}
-function beep(f,d=.13,end=f*1.4){if(muted||!window.AudioContext)return;ac??=new AudioContext();ac.resume();let o=ac.createOscillator(),v=ac.createGain();o.type='triangle';o.frequency.value=f;o.frequency.exponentialRampToValueAtTime(end,ac.currentTime+d);v.gain.value=.16;v.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(v).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}
-let heads=names.map((n,i)=>{let b=document.createElement('button');b.style.setProperty('--c','#'+col[i]);b.innerHTML='<img src="f'+i+'.png"><b>'+n+'</b>';b.onclick=()=>{select(i);beep(420+i*25)};$('roster').append(b);return b.firstChild})
+function beep(f,d=.13,end=f*1.4){if(simulation||muted||!window.AudioContext)return;ac??=new AudioContext();ac.resume();let o=ac.createOscillator(),v=ac.createGain();o.type='triangle';o.frequency.value=f;o.frequency.exponentialRampToValueAtTime(end,ac.currentTime+d);v.gain.value=.16;v.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(v).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}
+let heads=simulation?[]:names.map((n,i)=>{let b=document.createElement('button');b.style.setProperty('--c','#'+col[i]);b.innerHTML='<img src="f'+i+'.png"><b>'+n+'</b>';b.onclick=()=>{select(i);beep(420+i*25)};$('roster').append(b);return b.firstChild})
 function select(i){
  idx=i
  $('hero').src='h'+i+'.png'
@@ -34,13 +35,13 @@ function select(i){
   h.parentElement.classList.toggle('sel',i===j)
   h.parentElement.setAttribute('aria-pressed',String(i===j))
  })
- $('record').textContent='本机夺冠　'+best+' 次'
+ if(typeof club!=='undefined')club.paint(i)
 }
-const bodies=names.map((n,i)=>{let im=new Image();im.src='h'+i+'.png';return im})
-select(12)
+const bodies=simulation?[]:names.map((n,i)=>{let im=new Image();im.src='h'+i+'.png';return im})
+if(!simulation){select(12)}
 function oval(c,x,y,w,h,color){c.fillStyle=color;c.beginPath();c.ellipse(x,y,w,h,0,0,T);c.fill()}
 function stroke(c,x,y,u,v,color,w){c.strokeStyle=color;c.lineWidth=w;c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke()}
-let stage=document.createElement('canvas')
+let stage=simulation?null:document.createElement('canvas')
 function resize(){
 W=innerWidth;H=innerHeight;mobile=W<=H;dpr=min(2,devicePixelRatio)
 for(let c of [bg,$('screen')]){c.width=W*dpr;c.height=H*dpr;c.getContext('2d').scale(dpr,dpr)}
@@ -61,7 +62,7 @@ stage.width=bg.width;stage.height=bg.height;stage.getContext('2d').drawImage(bg,
 for(let [j,c] of [[.08,'#100b2f'],[.052,'#7435ff'],[.04,'#201256'],[0,'#aa9bff'],[-.013,'#3a2280']])oval(g,x,y+r*j,r,r*.18,c)
 g.shadowColor='#38efff';g.shadowBlur=14;oval(g,x,y,r*.84,r*.14,'#70ffff');g.shadowBlur=0;oval(g,x,y,r*.812,r*.131,'#28175a');oval(g,x,y,r*.51,r*.082,'#110e29')
 }
-onresize=resize;resize()
+if(!simulation){onresize=resize;resize()}
 function lobby(time){ctx.drawImage(bg,0,0,W,H);let x=W*(mobile?.5:.7),r=mobile?min(W*.38,H*.15):min(W*.225,H*.31)
 for(let [a,b,s] of [[-.94,-.66,.108],[.85,-1.16,.159],[.99,-.36,.074],[-.65,-1.45,.068]]){
 ctx.save();ctx.translate(x+r*a,H*(mobile?.406:.532)+b*r+sin(time*2+a*6)*6);ctx.rotate(a*.56);ctx.scale(s*r*(.76+.14*sin(time+a)),s*r)
@@ -108,14 +109,52 @@ function detonate(q){
  }
 }
 function resetKeys(){keys={};joy=[0,0];$('nub').style.transform=''}
-function spawn(){let a=random()*T,d=Math.sqrt(random())*R*.89;return{x:d*cos(a),y:d*sin(a)}}
-function start(){
+let seed=0,frames=0,historyLog=[],pendingKeys=0,elapsed=0
+function roll(){
+ if(!seed)return random()
+ seed=(Math.imul(seed,1664525)+1013904223)>>>0||1
+ return seed/4294967296
+}
+function controls(x,y,mask){
+ joy=[x/100,y/100]
+ if(mask&1)act(' ')
+ if(mask&2)act('e')
+ if(mask&4)act('q')
+}
+function advance(){
+ let [x,y]=input().map(v=>Math.round(max(-1,min(1,v))*100))
+ let last=historyLog.at(-1)
+ if(!last||last[1]!==x||last[2]!==y||pendingKeys)historyLog.push([frames,x,y,pendingKeys])
+ const oldKeys=keys,oldJoy=joy
+ keys={};controls(x,y,pendingKeys);pendingKeys=0
+ step(.01);frames++
+ keys=oldKeys;joy=oldJoy
+}
+function replay(hero,initial,log){
+ if(!Array.isArray(log)||log.length>12310)throw Error('操作记录无效')
+ let prev=-1
+ for(const row of log){
+  if(!Array.isArray(row)||row.length!==4||!row.every(Number.isInteger)||row[0]<=prev||row[0]>12305||Math.abs(row[1])>100||Math.abs(row[2])>100||row[3]<0||row[3]>7)throw Error('操作记录无效')
+  prev=row[0]
+ }
+ idx=hero;start(initial)
+ let n=0
+ while(mode==='play'&&frames<12305){
+   if(log[n]?.[0]===frames){const [,x,y,m]=log[n++];controls(x,y,m)}
+   step(.01);frames++;particles.length=0
+ }
+ if(mode==='play'||n!==log.length)throw Error('比赛记录不完整')
+ return {place:rank,ticks:frames}
+}
+function spawn(){let a=roll()*T,d=Math.sqrt(roll())*R*.89;return{x:d*cos(a),y:d*sin(a)}}
+function start(initial=0){
+seed=initial;frames=0;historyLog=[];pendingKeys=0;elapsed=0
 resetKeys();beep(230,.23,820);mode='play';$('game').hidden=false;$('home').hidden=$('modal').hidden=true
 peak=0;alertEnd=-3;explosions=[];finishDelay=0;clock=-2;R=12;particles=[];shake=0;until=0;feed='';next=10;event=0;quake=null;notice='';coins=Array.from({length:18},spawn).filter(c=>hypot(c.x,c.y-5.7)>2);coins.push({x:0,y:3.9},{x:0,y:1.8},{x:0,y:-.3})
-players=Array.from({length:names.length},(_,k)=>{let a=T*k/names.length,d=k%2?8.8:5.7;return{i:(idx+k)%names.length,x:sin(a)*d,y:cos(a)*d,vx:0,vy:0,fx:-sin(a),fy:-cos(a),cd:k?2+random()*5:0,sc:k?4+random()*9:0,dash:0,l:0,ko:false,lock:0,safeUntil:0,lives:3,kills:0,size:1,guard:k?0:3.5,slow:0,fast:0,rage:0,think:0,hit:-5,burst:0,dead:false}})
+players=Array.from({length:names.length},(_,k)=>{let a=T*k/names.length,d=k%2?8.8:5.7;return{i:(idx+k)%names.length,x:sin(a)*d,y:cos(a)*d,vx:0,vy:0,fx:-sin(a),fy:-cos(a),cd:k?2+roll()*5:0,sc:k?4+roll()*9:0,dash:0,l:0,ko:false,lock:0,safeUntil:0,lives:3,kills:0,size:1,guard:k?0:3.5,slow:0,fast:0,rage:0,think:0,hit:-5,burst:0,dead:false}})
 p=players[0];hud()
 }
-function fx(q,color,n=15){for(let i=0;i<n;i++){let a=random()*T,r=random()*10;particles.push({x:q.x,y:q.y,v:cos(a)*r,w:sin(a)*r,t:.18+random()*.32,color})}}
+function fx(q,color,n=15){for(let i=0;i<n;i++){let a=roll()*T,r=roll()*10;particles.push({x:q.x,y:q.y,v:cos(a)*r,w:sin(a)*r,t:.18+roll()*.32,color})}}
 function push(q,a,b,f,who){
 if(q.guard>0||q.ko)return
 let h=hypot(a,b)||1,m=f*risk[q.l]/q.size
@@ -124,7 +163,7 @@ if(q===p||who===p){beep(180,.18,45);shake=7}
 }
 function wave(q,r,f,origin=q){for(let u of players)if(q!=u&&dist(origin,u)<r)push(u,u.x-origin.x,u.y-origin.y,f*(q?power[q.l]:1),q);fx(origin,'#5effff',34)}
 function dist(a,b){return hypot(a.x-b.x,a.y-b.y)}
-function near(q){return players.filter(u=>q!==u).sort((a,b)=>dist(a,q)-dist(b,q))[0]}
+function near(q){let best,low=Infinity;for(const u of players)if(u!==q){let d=(u.x-q.x)**2+(u.y-q.y)**2;if(d<low){low=d;best=u}}return best}
 function dash(q,boost=1){
 if(q.lock>0||q.cd>0&&boost==1||q.dash>0)return
 let u=near(q)
@@ -188,10 +227,10 @@ if(q===p){let [x,y]=input();run=min(1,hypot(x,y));if(q.dash<=0)aim(q,x,y)}
 else if(q.dash<=0){
 let u=near(q);if(!u)continue
 let edge=hypot(q.x,q.y)>R*.74
-if(q.think<=0){q.think=.23+random()*.28;let target=edge?{x:0,y:0}:u
-aim(q,target.x-q.x+random()*1.4-.7,target.y-q.y+random()*1.4-.7)
-if(!edge&&dist(q,u)<4.2&&random()<.28)dash(q)
-if(dist(q,u)<3.3&&random()<.36)special(q)}
+if(q.think<=0){q.think=.23+roll()*.28;let target=edge?{x:0,y:0}:u
+aim(q,target.x-q.x+roll()*1.4-.7,target.y-q.y+roll()*1.4-.7)
+if(!edge&&dist(q,u)<4.2&&roll()<.28)dash(q)
+if(dist(q,u)<3.3&&roll()<.36)special(q)}
 run=.64
 }
 if(q.boost>1&&q.dash>0&&hypot(q.x+q.fx*.48,q.y+q.fy*.48)>R-.12&&q.fx*q.x+q.fy*q.y>0)q.dash=0
@@ -208,7 +247,7 @@ let attackA=a.dash>0&&!a.targets.has(b),attackB=b.dash>0&&!b.targets.has(a)
 if(attackA)ram(a,b)
 if(attackB)ram(b,a)
 }
-if(coins.length<15&&random()<dt*3.6)coins.push(spawn())
+if(coins.length<15&&roll()<dt*3.6)coins.push(spawn())
 coins=coins.filter(c=>hypot(c.x,c.y)<R)
 for(let q of players)if(q.ko||hypot(q.x,q.y)>R+.16){
 q.dead=--q.lives===0;fx(q,'#ff4074',28)
@@ -218,7 +257,7 @@ if(red)detonate(q)
 if(q===p){q.reason=reason;alertMe(reason+' · −1 命',2)}
 else if(by===p)alertMe((instant?'100× 秒杀！':'清算成功！')+names[q.i])
 if(!q.dead){
-let a=random()*T
+let a=roll()*T
 Object.assign(q,{x:cos(a)*R*.26,y:sin(a)*R*.26,ko:false,lock:0,slow:0,fast:0,rage:0,safeUntil:clock+.8,vx:0,vy:0,dash:0,guard:q===p?2.6:1.6,hit:-10,by:null,l:0,cd:.35,burst:0,size:1})
 if(q===p)beep(110,.4,620)
 }
@@ -311,26 +350,31 @@ function show(title,msg,action,fn,back=true){
 $('modal').hidden=false;$('title').textContent=title;$('msg').innerHTML=msg;$('ok').textContent=action;$('ok').onclick=fn;$('back').hidden=!back
 }
 function finish(){
+if(simulation){mode="end";return}
 if(explosions.length){mode='flash';finishDelay=.48;return}
 results()
 }
 function results(){
-mode='end';if(rank===1){best++;try{localStorage.mmwin=best}catch{}}
-beep(rank===1?400:260,.48,rank===1?1320:53)
-show(rank===1?'成功登月！':'爆仓了！第 '+rank+' 名',names[idx]+'　·　'+skills[idx]+'<br>存活 '+Math.floor(clock)+' 秒　清算 '+p.kills+' 人<br>最高杠杆 '+mult[peak]+'×<br>'+(rank===1?'最后一位钻石手！':p.dead?p.reason:'时间到'),'再来一局',start)
+ mode='end'
+ beep(rank===1?400:260,.48,rank===1?1320:53)
+ queueMicrotask(()=>club.results(rank,historyLog,frames))
 }
+function act(k){if(mode!='play'||clock<0)return
+ if(k==' '){let [a,b]=input();if(p.dash<=0)aim(p,a,b);dash(p)}
+ if(k=='q')closePosition()
+ if(k=='e')special(p)
+}
+if(simulation)module.exports={replay}
+else{
 $('back').onclick=()=>{mode='home';$('home').hidden=false;$('modal').hidden=$('game').hidden=true;select(idx)}
 $('help').onclick=()=>show('乱斗指南','每人 3 条命，撞出天台扣 1 命。<br>活到最后获胜，超时按清算数排名。<br>左侧摇杆或 WASD 移动，空格冲撞。<br>静止冲撞自动瞄准最近的对手。<br>每枚金币升一档，越高越容易被撞飞。<br>5× 加力，10× 提速，20× 和 50× 范围击退。<br>100× 体型翻倍，冲撞双方中挨撞者掉 1 命。<br>护盾可挡，普通接触不触发。<br>按 Q 或点平仓回到 1×，暂缓拾币 1.2 秒。<br><br>'+names[idx]+' · '+skills[idx]+'（E · '+cooldown[idx]+' 秒冷却）<br>'+desc[idx],'知道了',()=>{$('modal').hidden=true},false)
 $('sound').onclick=()=>{muted=!muted;$('sound').textContent=muted?'♫ 音效关':'♫ 音效开';beep(550)}
-$('play').onclick=start
+$('play').onclick=()=>club.play()
 function pause(){if(mode!='play')return;mode='pause';resetKeys();show('已暂停',skills[idx]+' · '+cooldown[idx]+' 秒冷却<br>'+desc[idx]+'<br>WASD 移动　空格冲撞　Q 平仓　E 技能','继续乱斗',()=>{mode='play';$('modal').hidden=true})}
 $('pause').onclick=pause
-function act(k){if(mode!='play'||clock<0)return
-if(k==' '){let [a,b]=input();if(p.dash<=0)aim(p,a,b);dash(p)}
-if(k=='q')closePosition()
-if(k=='e')special(p)}
-for(let [id,k] of [['lev','q'],['skill','e'],['dash',' ']])$(id).onpointerdown=e=>{e.preventDefault();act(k)}
-onkeydown=e=>{let k=e.key.toLowerCase();if(mode=='play'){e.preventDefault();keys[k]=1;if(!e.repeat){if(k=='escape')pause();else act(k)}}}
+function queueAction(k){if(mode==='play'&&clock>=0)pendingKeys|=({' ':1,e:2,q:4}[k]||0)}
+for(let [id,k] of [['lev','q'],['skill','e'],['dash',' ']])$(id).onpointerdown=e=>{e.preventDefault();queueAction(k)}
+onkeydown=e=>{let k=e.key.toLowerCase();if(mode=='play'){e.preventDefault();keys[k]=1;if(!e.repeat){if(k=='escape')pause();else queueAction(k)}}}
 onkeyup=e=>delete keys[e.key.toLowerCase()]
 onblur=pause;document.onvisibilitychange=()=>{if(document.hidden)pause()}
 let stick=$('stick')
@@ -342,6 +386,8 @@ let last=0,tick=0
 function loop(t){let dt=min(.08,(t-last)/1000);last=t
 if(mode=='home')lobby(t/1000)
 else if(mode==='flash'){draw(dt,t/1000);if((finishDelay-=dt)<=0)results()}
-else if(mode=='play'){let n=Math.ceil(dt*100);for(let i=0;i<n&&mode=='play';i++)step(dt/n);draw(dt,t/1000);if(t>tick){hud();tick=t+70}}
+else if(mode=='play'){elapsed+=dt;while(elapsed>=.01&&mode==='play'){elapsed-=.01;advance()}draw(dt,t/1000);if(t>tick){hud();tick=t+70}}
 requestAnimationFrame(loop)}
 requestAnimationFrame(loop)
+
+}

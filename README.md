@@ -14,6 +14,29 @@ npm start
 
 ## 腾讯云 Lighthouse 部署
 
+### 一键安装与更新（原生 systemd）
+
+推荐使用 Ubuntu 22.04/24.04 或 Debian 12，提前将 meme.gmgnclaw.com 的 A 记录指向服务器公网 IPv4，开放 TCP 80 和 443。需能访问 GitHub、Node.js 下载站和系统软件源。自动模式安装缺失的 Nginx 和 Certbot，使用 Let's Encrypt 申请证书（自动接受服务条款，不填写邮箱）。已有独立站点或宝塔请使用下方代理模式。
+
+```bash
+(
+set -e
+d=$(mktemp -d)
+trap 'rm -rf "$d"' EXIT
+curl -fL --retry 3 https://codeload.github.com/wwfhbz/memebattle/tar.gz/refs/heads/main -o "$d/game.tgz"
+tar -xzf "$d/game.tgz" -C "$d" --strip-components=1
+if [ "$(id -u)" = 0 ]; then SUDO=""; else SUDO=sudo; fi
+$SUDO bash "$d/deploy.sh" meme.gmgnclaw.com auto
+)
+```
+
+同一命令可更新到最新 main。数据库在 /var/lib/memebattle/battle.sqlite，X 登录配置在 /etc/memebattle.env，修改后用 sudo systemctl restart memebattle。运行 sudo journalctl -u memebattle -n 50 查看日志。更新前建议备份数据库。脚本保留历史版本，启动检查失败时尝试切回上一个版本。请勿向公网开放 3107。
+
+代理模式将命令末尾的 auto 改为 proxy。在已有面板配置该域名的 HTTPS 和整站反向代理，目标为 http://127.0.0.1:3107，关闭代理缓存与响应缓冲。已部署 Docker 版本的用户请继续使用原部署方式，不同方式的数据库不互通。
+
+### Docker Compose 手动部署
+
+
 以下以独立子域名 meme.gmgnclaw.com 为例。将域名解析到服务器，配置 HTTPS，用反向代理把该站点的全部请求转到 http://127.0.0.1:3000 。不要把仓库根目录、数据库或配置文件作为静态目录公开。若 3000 已被使用，替换示例中的宿主机端口和代理目标。
 
 在 Linux 安装 Docker 与 Compose 插件后执行

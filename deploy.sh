@@ -5,7 +5,7 @@ domain=${1:-meme.gmgnclaw.com}
 mode=${2:-auto}
 [[ $EUID == 0 ]] || die "请用 sudo bash 运行"
 [[ $domain =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]] || die "请输入不带 https:// 的域名"
-[[ $mode == auto || $mode == proxy ]] || die "模式应为 auto 或 proxy"
+[[ $mode == auto || $mode == proxy || $mode == tls ]] || die "模式应为 auto、proxy 或 tls"
 [[ -d /run/systemd/system ]] || die "需要使用 systemd 的 Linux 服务器"
 exec 9>/run/memebattle-install.lock
 flock -n 9 || die "已有部署正在运行"
@@ -16,7 +16,7 @@ unit=/etc/systemd/system/memebattle.service
 site=/etc/nginx/conf.d/memebattle.conf
 web=/var/www/memebattle-acme
 src=$(cd "$(dirname "$0")" && pwd)
-[[ -f $src/server.cjs && -f $src/docs/index.html ]] || die "请从完整项目运行"
+[[ $mode == tls || -f $src/server.cjs && -f $src/docs/index.html ]] || die "请从完整项目运行"
 if [[ -e $envfile ]]; then
   grep -Fxq "PUBLIC_ORIGIN=https://$domain" "$envfile" || die "已有配置域名不同，请先检查 $envfile"
 fi
@@ -28,7 +28,7 @@ if [[ ! -L $root/current ]]; then
     die "检测到 Docker 版游戏，请在原项目目录使用 docker compose up -d --build，避免建立空数据库"
   fi
 fi
-if [[ $mode == auto ]]; then
+if [[ $mode != proxy ]]; then
   [[ ! -x /www/server/nginx/sbin/nginx ]] || die "检测到宝塔，请使用 proxy 模式并在面板配置 HTTPS 反向代理"
   [[ ! -e $site ]] || grep -Fxq "# memebattle managed $domain" "$site" || die "同名站点配置已存在"
   if ! systemctl is-active --quiet nginx && command -v ss >/dev/null && [[ -n $(ss -H -ltn '( sport = :80 or sport = :443 )') ]]; then
@@ -51,6 +51,10 @@ if [[ $mode == auto ]]; then
 fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+if [[ $mode == tls ]]; then
+  [[ -f $envfile && -f $site ]] && grep -Fxq "# memebattle managed $domain" "$site" || die "未找到原部署，请先执行 auto"
+  curl -fsS --max-time 5 http://127.0.0.1:3107/api/me | grep -q '"profile"' || die "游戏服务不可用，请检查 systemctl status memebattle"
+else
 install -d -m 755 "$root" "$root/releases"
 nodebin=$root/node
 if [[ ! -x $nodebin ]] || ! "$nodebin" -e "require('node:sqlite');process.exit(+!process.version.startsWith('v24.'))"; then
@@ -126,6 +130,7 @@ if [[ $mode == proxy ]]; then
   echo "游戏已启动，请将 https://$domain/ 整站代理到 http://127.0.0.1:3107，关闭代理缓存和响应缓冲"
   exit 0
 fi
+fi
 install -d -m755 "$web"
 cert=/etc/letsencrypt/live/$domain
 apply_site(){
@@ -160,7 +165,16 @@ NGINX
 systemctl enable nginx
 if [[ ! -s $cert/fullchain.pem ]]; then
   apply_site challenge
-  certbot certonly --webroot -w "$web" --cert-name "$domain" -d "$domain" --non-interactive --agree-tos --register-unsafely-without-email || die "申请证书失败，请检查 A 记录和 80 端口后重试"
+  for ((attempt=0; attempt<=30; attempt++)); do
+    if LC_ALL=C certbot certonly --webroot -w "$web" --cert-name "$domain" -d "$domain" --non-interactive --agree-tos --register-unsafely-without-email 2>&1 | tee "$tmp/certbot.log"; then
+      break
+    fi
+    grep -Fqi 'Another instance of Certbot is already running' "$tmp/certbot.log" || die "申请证书失败，请查看上方 Certbot 错误"
+    (( attempt < 30 )) || die "Certbot 持续忙碌，请用 sudo pgrep -af certbot 检查任务，稍后用 tls 模式重试"
+    echo "另一个 Certbot 任务正在运行，10 秒后重试 ($((attempt+1))/30)"
+    sleep 10
+  done
+  [[ -s $cert/fullchain.pem && -s $cert/privkey.pem ]] || die "证书文件不完整"
 fi
 apply_site tls
 install -d /etc/letsencrypt/renewal-hooks/deploy
